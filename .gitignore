@@ -1,0 +1,71 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# TypeScript / JavaScript / Node
+node_modules/
+dist/
+build/
+out/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+.next/
+.nuxt/
+.svelte-kit/
+.vite/
+.cache/
+.parcel-cache/
+.turbo/
+.vercel/
+
+# Package manager caches
+.pnpm-store/
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+
+# Rust / Cargo
+target/
+Cargo.lock
+**/*.rs.bk
+
+# Go
+bin/
+*.test
+*.out
+coverage.out
+/vendor/
+
+# Build artifacts / archives
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.prof
+*.tmp
+*.bak
