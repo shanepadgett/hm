@@ -1,0 +1,29 @@
+{
+	"$schema": "https://raw.githubusercontent.com/shanepadgett/tau-agent/refs/heads/main/schemas/tau.schema.json",
+	"extensions": {
+		"silentCommandRunner": {
+			"commands": [
+				{
+					"name": "mise:validate",
+					"command": "mise run mise:validate",
+					"details": "Validate mise task configuration after mise.toml edits.",
+					"includeGlobs": ["mise.toml"],
+					"timeoutMs": 30000
+				},
+				{
+					"name": "agent:check",
+					"command": "mise run agent:check",
+					"details": "Generate go-tui code, then run formatting check, tests, vet, and staticcheck for the agent prototype.",
+					"includeGlobs": [
+						"experiments/agent-tui/**/*.go",
+						"experiments/agent-tui/**/*.gsx",
+						"experiments/agent-tui/go.mod",
+						"experiments/agent-tui/go.sum"
+					],
+					"excludeGlobs": ["experiments/agent-tui/**/*_gsx.go"],
+					"timeoutMs": 120000
+				}
+			]
+		}
+	}
+}

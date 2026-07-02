@@ -1,0 +1,78 @@
+[tools]
+go = "1.26.4"
+python = "3.14.6"
+"go:github.com/grindlemire/go-tui/cmd/tui" = "0.18.0"
+"go:golang.org/x/tools/cmd/goimports" = "0.47.0"
+"go:honnef.co/go/tools/cmd/staticcheck" = "0.7.0"
+
+[tasks."mise:validate"]
+description = "Validate mise task configuration"
+run = "mise tasks validate"
+
+[tasks."agent:gen"]
+description = "Generate Go from go-tui GSX templates"
+run = "cd experiments/agent-tui && tui generate ./..."
+
+[tasks."agent:fmt"]
+description = "Format hand-written Go files in the agent prototype"
+run = "cd experiments/agent-tui && find . -name '*.go' -not -name '*_gsx.go' -exec goimports -w {} +"
+
+[tasks."agent:fmt-check"]
+description = "Check hand-written Go formatting in the agent prototype"
+run = '''
+cd experiments/agent-tui
+files=$(find . -name '*.go' -not -name '*_gsx.go' -exec goimports -l {} +)
+if [ -n "$files" ]; then
+  echo "$files"
+  exit 1
+fi
+'''
+
+[tasks."agent:tidy"]
+description = "Tidy the agent prototype Go module"
+run = "cd experiments/agent-tui && go mod tidy"
+
+[tasks."agent:test"]
+description = "Run agent prototype tests"
+depends = ["agent:gen"]
+run = "cd experiments/agent-tui && go test ./..."
+
+[tasks."agent:vet"]
+description = "Run go vet for the agent prototype"
+depends = ["agent:gen"]
+run = "cd experiments/agent-tui && go vet ./..."
+
+[tasks."agent:staticcheck"]
+description = "Run staticcheck for the agent prototype"
+depends = ["agent:gen"]
+run = "cd experiments/agent-tui && staticcheck ./..."
+
+[tasks."agent:check"]
+description = "Run non-visual checks for the agent prototype"
+depends = ["agent:gen", "agent:fmt-check"]
+run = "cd experiments/agent-tui && go test ./... && go vet ./... && staticcheck ./..."
+
+[tasks."agent:build"]
+description = "Build the agent prototype binary"
+depends = ["agent:gen"]
+run = "cd experiments/agent-tui && go build -o bin/agent-tui ."
+
+[tasks."agent:run"]
+description = "Run the agent prototype"
+depends = ["agent:gen"]
+run = "cd experiments/agent-tui && go run ."
+
+[tasks."agent:palette"]
+description = "Generate and run the agent palette story"
+depends = ["agent:gen"]
+run = "cd experiments/agent-tui && go run ."
+
+[tasks."agent:layout"]
+description = "Generate and run the agent layout story"
+depends = ["agent:gen"]
+run = "cd experiments/agent-tui && go run . layout"
+
+[tasks."agent:harness"]
+description = "Generate and run the agentic harness story"
+depends = ["agent:gen"]
+run = "cd experiments/agent-tui && go run . harness"
