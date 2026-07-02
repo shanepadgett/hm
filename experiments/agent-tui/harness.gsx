@@ -20,6 +20,7 @@ type harnessApp struct {
 	drawerProgress *tui.State[float64]
 	helpOpen       *tui.State[bool]
 	scrollY        *tui.State[int]
+	scrollbarShown *tui.State[bool]
 	spinner        *tui.State[int]
 	phase          *tui.State[float64]
 	comboIdx       *tui.State[int]
@@ -27,15 +28,16 @@ type harnessApp struct {
 	timeline *tui.Ref
 	composer *tui.Ref
 
-	turns   []*agentTurn
-	stats   *sessionStats
-	events  chan simEvent
-	cancel  chan struct{}
-	seq     int
-	running bool
-	sticky  bool
-	notice  string
-	frame   int
+	turns          []*agentTurn
+	stats          *sessionStats
+	events         chan simEvent
+	cancel         chan struct{}
+	seq            int
+	running        bool
+	sticky         bool
+	notice         string
+	frame          int
+	scrollbarUntil time.Time
 }
 
 func Harness() *harnessApp {
@@ -52,6 +54,7 @@ func Harness() *harnessApp {
 		drawerProgress: tui.NewState(1.0),
 		helpOpen:       tui.NewState(false),
 		scrollY:        tui.NewState(0),
+		scrollbarShown: tui.NewState(false),
 		spinner:        tui.NewState(0),
 		phase:          tui.NewState(0.0),
 		comboIdx:       tui.NewState(combo),
@@ -150,6 +153,7 @@ func (h *harnessApp) Watchers() []tui.Watcher {
 
 func (h *harnessApp) animate() {
 	h.frame++
+	h.hideIdleScrollbar()
 	h.animateDrawerPanel()
 	last := h.lastTurn()
 	if last == nil || !last.active() {
@@ -199,12 +203,49 @@ func (h *harnessApp) toggleDrawer() {
 
 // --- scrolling ---
 
+const scrollbarHold = 900 * time.Millisecond
+
+func (h *harnessApp) showScrollbar() {
+	h.scrollbarUntil = time.Now().Add(scrollbarHold)
+	if !h.scrollbarShown.Get() {
+		h.scrollbarShown.Set(true)
+	}
+}
+
+func (h *harnessApp) hideScrollbar() {
+	h.scrollbarUntil = time.Time{}
+	if h.scrollbarShown.Get() {
+		h.scrollbarShown.Set(false)
+	}
+}
+
+func (h *harnessApp) hideIdleScrollbar() {
+	if !h.scrollbarShown.Get() {
+		return
+	}
+	if el := h.timeline.El(); el != nil {
+		_, maxY := el.MaxScroll()
+		if maxY <= 0 {
+			h.hideScrollbar()
+			return
+		}
+	}
+	if !h.scrollbarUntil.IsZero() && time.Now().After(h.scrollbarUntil) {
+		h.hideScrollbar()
+	}
+}
+
 func (h *harnessApp) scrollBy(delta int) {
 	el := h.timeline.El()
 	if el == nil {
 		return
 	}
 	_, maxY := el.MaxScroll()
+	if maxY <= 0 {
+		h.hideScrollbar()
+		return
+	}
+	h.showScrollbar()
 	oldY := h.scrollY.Get()
 	if oldY > maxY {
 		oldY = maxY
@@ -231,6 +272,11 @@ func (h *harnessApp) autoScroll(_ int) {
 	}
 	if el := h.timeline.El(); el != nil {
 		_, maxY := el.MaxScroll()
+		if maxY <= 0 {
+			h.hideScrollbar()
+			return
+		}
+		h.showScrollbar()
 		h.scrollY.Set(maxY + 1)
 	}
 }
@@ -241,23 +287,24 @@ func (h *harnessApp) timelineScrollbarRows() []bool {
 		return nil
 	}
 
-	_, viewportH := el.ViewportSize()
-	_, contentH := el.ContentSize()
-	if viewportH <= 0 || contentH <= viewportH {
-		return nil
-	}
-
-	maxY := contentH - viewportH
+	_, maxY := el.MaxScroll()
 	if maxY <= 0 {
 		return nil
 	}
 
-	thumbH := viewportH * viewportH / contentH
+	_, viewportH := el.ViewportSize()
+	_, contentH := el.ContentSize()
+	trackH := el.Rect().Height
+	if viewportH <= 0 || contentH <= viewportH || trackH <= 0 {
+		return nil
+	}
+
+	thumbH := trackH * viewportH / contentH
 	if thumbH < 1 {
 		thumbH = 1
 	}
-	if thumbH > viewportH {
-		thumbH = viewportH
+	if thumbH > trackH {
+		thumbH = trackH
 	}
 
 	y := h.scrollY.Get()
@@ -267,9 +314,9 @@ func (h *harnessApp) timelineScrollbarRows() []bool {
 	if y > maxY {
 		y = maxY
 	}
-	thumbTop := y * (viewportH - thumbH) / maxY
+	thumbTop := y * (trackH - thumbH) / maxY
 
-	rows := make([]bool, viewportH)
+	rows := make([]bool, trackH)
 	for i := 0; i < thumbH; i++ {
 		rows[thumbTop+i] = true
 	}
@@ -499,7 +546,7 @@ func harnessComposerWidth(app *tui.App) int {
 
 func harnessWelcomeHeight(app *tui.App) int {
 	_, h := app.Size()
-	h -= 8
+	h -= 9
 	if h < 8 {
 		return 8
 	}
@@ -555,7 +602,7 @@ templ (h *harnessApp) Render() {
 					}
 				</div>
 				if len(scrollbarRows) > 0 {
-					@HarnessScrollbar(s, scrollbarRows)
+					@HarnessScrollbar(s, scrollbarRows, h.scrollbarShown.Get())
 				}
 			</div>
 			if drawerWidth > 0 {
@@ -586,10 +633,12 @@ templ (h *harnessApp) Render() {
 	</div>
 }
 
-templ HarnessScrollbar(s paletteScheme, rows []bool) {
-	<div class="flex-col shrink-0 pb-1" width={1} background={bgStyle(s.Background.Hex)}>
+templ HarnessScrollbar(s paletteScheme, rows []bool, shown bool) {
+	<div class="flex-col shrink-0" width={1} background={bgStyle(s.Background.Hex)}>
 		for _, thumb := range rows {
-			if thumb {
+			if !shown {
+				<span textStyle={borderOnStyle(s.Background.Hex, s.Background.Hex)}>{" "}</span>
+			} else if thumb {
 				<span textStyle={borderOnStyle(s.Color("accent").Hex, s.Background.Hex)}>█</span>
 			} else {
 				<span textStyle={borderOnStyle(s.Color("border.default").Hex, s.Background.Hex)}>│</span>
